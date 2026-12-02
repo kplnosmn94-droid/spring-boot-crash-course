@@ -1,5 +1,6 @@
 package org.kaplan.courses.spring_boot_crash_course.controller
 
+import jakarta.validation.Valid
 import org.kaplan.courses.spring_boot_crash_course.controller.model.AuthRequest
 import org.kaplan.courses.spring_boot_crash_course.controller.model.RefreshRequest
 import org.kaplan.courses.spring_boot_crash_course.security.AuthService
@@ -13,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController
 class AuthController(private val authService: AuthService) {
 
     @PostMapping("/register")
-    fun register(@RequestBody body: AuthRequest) {
+    fun register(@Valid @RequestBody body: AuthRequest) {
         authService.register(body.email, body.password)
     }
 
