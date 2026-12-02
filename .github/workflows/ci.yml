@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    # contextLoads test starts the full app, which connects to Mongo on startup
+    services:
+      mongo:
+        image: mongo:7
+        ports: ["27017:27017"]
+
+    env:
+      MONGO_DB_URI: mongodb://localhost:27017
+      # Throwaway key for tests only, not used anywhere real
+      JWT_SECRET_BASE64: b+aK4Gp9ibnewt0fO0FCzu/95tTFGLS/Q9XyT0gri3k=
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew build
+
+      # Deploy: only for pushes to main, and only if the build above passed
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@v6
+        with:
+          context: .   # local dir, so the jar from build/libs is included
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/spring-boot-crash-course:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/spring-boot-crash-course:${{ github.sha }}
