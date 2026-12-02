@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    # contextLoads test starts the full app, which connects to Mongo on startup
+    services:
+      mongo:
+        image: mongo:7
+        ports: ["27017:27017"]
+
+    env:
+      MONGO_DB_URI: mongodb://localhost:27017
+      # Throwaway key for tests only, not used anywhere real
+      JWT_SECRET_BASE64: b+aK4Gp9ibnewt0fO0FCzu/95tTFGLS/Q9XyT0gri3k=
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Build and Test
+        run: ./gradlew build
+
+      # Test results + JaCoCo coverage, downloadable from the run page (also when tests fail)
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            build/reports/tests/test
+            build/reports/jacoco/test
+
+      # Image is built and scanned on PRs too, so a vulnerable image never reaches main
+      - name: Build image
+        run: docker build -t app:ci .
+      - name: Scan image for vulnerabilities
+        # Pinned to the v0.36.0 commit: this action's tags were hijacked in 2026, SHAs can't be
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: app:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: 1
+
+      # Deploy: only for pushes to main, and only if everything above passed
+      - name: Log in to Docker Hub
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Push image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/spring-boot-crash-course
+        run: |
+          for tag in latest ${{ github.sha }}; do
+            docker tag app:ci "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+          done
