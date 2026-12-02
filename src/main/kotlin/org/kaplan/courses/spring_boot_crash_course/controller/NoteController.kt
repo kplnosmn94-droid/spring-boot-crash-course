@@ -1,5 +1,6 @@
 package org.kaplan.courses.spring_boot_crash_course.controller
 
+import jakarta.validation.Valid
 import org.bson.types.ObjectId
 import org.kaplan.courses.spring_boot_crash_course.controller.model.NoteRequest
 import org.kaplan.courses.spring_boot_crash_course.controller.model.NoteResponse
@@ -22,7 +23,7 @@ import java.time.Instant
 class NoteController( private val repository: NoteRepository) {
 
     @PostMapping
-    fun save(@RequestBody request: NoteRequest): NoteResponse {
+    fun save(@Valid @RequestBody request: NoteRequest): NoteResponse {
         val ownerId = SecurityContextHolder.getContext().authentication?.principal as String
         val note = repository.save(
             Note(
